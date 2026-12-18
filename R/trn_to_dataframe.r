@@ -10,9 +10,13 @@
 #'###########################################
 #' 
 #'# light data ----
-#'trn           <- twilightCalc(BBA_lux$dtime, BBA_lux$lig, ask = FALSE, LightThreshold = 2)
+#'# twilightCalc is a function of the package GeoLight (available in GeoLight 2.0.0, no longer in GeoLight 2.1.0)
+#'\dontrun{
+#'trn           <- GeoLight::twilightCalc(BBA_lux$dtime, BBA_lux$lig, ask = FALSE, LightThreshold = 2)
 #'
 #'summary(trn)
+#'}
+#' @importFrom utils read.table
 #' @export
 
 trn_to_dataframe<-function(trnfile){

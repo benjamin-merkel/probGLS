@@ -8,16 +8,16 @@ prob_algorithm(
   particle.number = 100,
   iteration.number = 10,
   loess.quartile = NULL,
-  trn = trn,
-  sensor = sen,
-  act = act,
-  tagging.date = start,
-  retrieval.date = end,
+  trn,
+  sensor,
+  act,
+  tagging.date,
+  retrieval.date,
   tol = 0.08,
   tagging.location = c(-36.816, -54.316),
   boundary.box = c(-180, 180, -90, 90),
-  sunrise.sd = tw,
-  sunset.sd = tw,
+  sunrise.sd,
+  sunset.sd,
   range.solar = c(-7, -1),
   speed.wet = c(20, 0.2, 25),
   speed.dry = c(20, 0.2, 25),
@@ -25,15 +25,16 @@ prob_algorithm(
   max.sst.diff = 3,
   ice.conc.cutoff = 1,
   wetdry.resolution = 1,
-  east.west.comp = T,
-  land.mask = T,
-  med.sea = T,
-  black.sea = T,
-  baltic.sea = T,
-  caspian.sea = T,
-  backward = F,
+  east.west.comp = TRUE,
+  land.mask = TRUE,
+  med.sea = TRUE,
+  black.sea = TRUE,
+  baltic.sea = TRUE,
+  caspian.sea = TRUE,
+  backward = FALSE,
   distance.method = "ellipsoid",
-  NOAA.OI.location = "E:/environmental data/SST/NOAA OI SST V2"
+  NOAA.OI.location = "E:/environmental data/SST/NOAA OI SST V2",
+  NOAA.OI.online = FALSE
 )
 }
 \arguments{
@@ -41,11 +42,11 @@ prob_algorithm(
 
 \item{iteration.number}{number of iterations}
 
-\item{loess.quartile}{quartiles for loessFilter (GeoLight), if NULL loess filter is not used}
+\item{loess.quartile}{if not NULL, twilight outliers are removed before the algorithm runs: sunrises and sunsets are each smoothed over time (loess) and twilights further than this number of interquartile ranges from the smooth line are removed, together with a plot of the result (same method as loessFilter in GeoLight). If NULL the filter is not used}
 
 \item{trn}{data.frame containing twilights and at least tFirst, tSecond and type (same as computed by trn_to_dataframe, ipe_to_dataframe or lotek_to_dataframe)}
 
-\item{sensor}{data.frame with daily SST data deduced from tag temperature readings (sst_deduction ouput), NULLif no SST data is available (SST will not be used)}
+\item{sensor}{data.frame with daily SST data deduced from tag temperature readings (sst_deduction ouput), NULL if no SST data is available (SST will not be used)}
 
 \item{act}{data.frame containing wet dry data (e.g. .act file from Biotrack loggers or .deg file from migrate tech loggers), NULL if no wetdry data is available (algorithm will assume that the logger was always dry)}
 
@@ -53,7 +54,7 @@ prob_algorithm(
 
 \item{retrieval.date}{retrieval date as POSIXct or Date object}
 
-\item{tol}{}
+\item{tol}{the tolerance on the sine of the solar declination. Close to the equinoxes latitude cannot be estimated from light: where the absolute sine of the solar declination is smaller than tol, particles get a random latitude inside the boundary box instead}
 
 \item{tagging.location}{tagging location longitude and latitude}
 
@@ -79,9 +80,9 @@ prob_algorithm(
 
 \item{east.west.comp}{if T apply biotrack east west movement compensation (Biotrack manual v11 page 31pp.)}
 
-\item{land.mask}{if T animal is only using ocean areas, if F animal is only using land areas, if NULL no land mask used}
+\item{land.mask}{if T animal is only using ocean areas, if F animal is only using land areas, if NULL no land mask used. Particles outside these areas get a weight of 0 and cannot be chosen (output column weight_land). If F, SST is not used (tag temperature of an animal on land is not sea surface temperature)}
 
-\item{med.sea}{if T classifiy mediterranean sea as land}
+\item{med.sea}{if T classifiy mediterranean sea as land (5 W to 40 E). With land.mask = T the animal can then not be located there; with land.mask = F it can. The same applies to the three arguments below}
 
 \item{black.sea}{if T classifiy black sea as land}
 
@@ -91,29 +92,56 @@ prob_algorithm(
 
 \item{backward}{run algorithm from end to start}
 
-\item{distance.method}{}
+\item{distance.method}{how distances between locations are calculated: "ellipsoid" (great circle distance on the WGS84 ellipsoid, same formula as sp::spDists) or "spherical" (great circle distance on a sphere, same result as sf::st_distance). Both are calculated inside probGLS and are about equally fast}
 
-\item{NOAA.OI.location}{directory location of NOAA OI V2 NCDF files as well as land mask file 'lsmask.oisst.v2.nc' (downloadable from http://www.esrl.noaa.gov/psd/data/gridded/data.noaa.oisst.v2.highres.html)}
+\item{NOAA.OI.location}{directory location of NOAA OI V2 NCDF files as well as land mask file 'lsmask.oisst.nc' (downloadable from http://www.esrl.noaa.gov/psd/data/gridded/data.noaa.oisst.v2.highres.html)}
+
+\item{NOAA.OI.online}{if TRUE, SST, SST error, sea ice concentration and the land mask are taken directly from the NOAA PSL data server (https://psl.noaa.gov) while the algorithm runs, instead of from files in NOAA.OI.location: for each particle cloud only the area of its particles on its day is requested. Needs an internet connection; no files are kept on the computer. Each particle cloud takes three requests to the server, so long tracks run considerably slower than with local files}
 }
 \value{
-A list with: [1] all positions, [2] geographic median positions, [3] all possible particles, [4] input parameters, [5] model run time. List items 1 to 3 are returned as SpatialPointsDataframe.
+A list with: [1] all positions, [2] geographic median positions, [3] all possible particles, [4] input parameters (the settings chosen for this run), [5] model run time. List items 1 to 3 are returned as sf objects (POINT geometry, WGS84 longitude and latitude).
 }
 \description{
 prob_algorithm is a simple probabilistic algorithm to be used with geolocation data.
 }
 \details{
 Many weighting parameters can be used. Some others (which are not yet implemented) are: surface air temperature, air pressure, water salinity, and topography/ bathymetry.
+
+The algorithm works in these steps (each one is a separate internal function, see R/prob_algorithm_steps.R):
+\enumerate{
+  \item \code{prepare_twilights}: twilight pairs outside the deployment are removed, twilight outliers are removed (optional) and east west movement is compensated for (optional).
+  \item \code{simulate_particles}: for each twilight pair a cloud of \code{particle.number} possible locations (particles) is calculated with the threshold method, each with a random sun elevation angle and random twilight errors.
+  \item \code{add_land_mask}: particles are classified as being on land or at sea. Particles outside the habitat of the animal (see \code{land.mask}) get a weight of 0.
+  \item \code{build_tracks}: \code{iteration.number} tracks are built. Each track moves from one particle cloud to the next and randomly picks one particle of each cloud. How likely a particle is picked depends on its weight: the speed needed to reach it, sea ice, the match between satellite SST and tag temperature, and the land mask.
+  \item \code{summarise_tracks}: the geographic median of the particles picked in each cloud gives the most probable track.
+}
 }
 \examples{
 ######################################
-# example black browed albatross track 
-
-# define start and end datetimes ----
-start <- as.POSIXct("2014-12-13 17:55", tz="UTC")
-end   <- as.POSIXct("2014-12-22 08:55", tz="UTC")
+# example black browed albatross track
+######################################
 
 # light data ----
-trn           <- twilightCalc(BBA_lux$dtime, BBA_lux$lig, ask = FALSE, LightThreshold = 2, maxLight = 5)
+# Twilight events are calculated with the package TwGeos, which is not installed
+# with probGLS. Install it once from GitHub (it needs SGAT):
+#   remotes::install_github("SWotherspoon/SGAT")
+#   remotes::install_github("slisovski/TwGeos")
+# Any data.frame with the columns tFirst, tSecond and type can be used instead.
+\dontrun{
+lightdata <- data.frame(Date = BBA_lux$dtime, Light = BBA_lux$lig)
+threshold <- 2
+
+# find all twilights: every record darker than the threshold marks a night to search
+twl <- TwGeos::findTwilights(lightdata, threshold = threshold,
+                            include  = lightdata$Date[lightdata$Light < threshold],
+                            dark.min = 0)
+
+# the logger records the maximum light of each 5 minute interval: move sunsets 5 minutes earlier
+twl <- TwGeos::twilightAdjust(twl, interval = 5 * 60)
+
+# twilight pairs with the columns tFirst, tSecond and type
+trn <- TwGeos::export2GeoLight(twl)
+}
 
 # sst data ----
 sen           <- sst_deduction(datetime = BBA_sst$dtime, temp = BBA_sst$temp, temp.range = c(-2,30))
@@ -125,49 +153,43 @@ act$wetdry    <- act$duration
 # twilight error distribution estimation ----
 tw            <- twilight_error_estimation()
 
-# download environmental data ----
-
-# download yearly NetCDF files for (replace YEAR with appropriate number): 
-# daily mean SST                   -> 'sst.day.mean.YEAR.v2.nc'
-# daily SST error                  -> 'sst.day.err.YEAR.v2.nc'
-# daily mean sea ice concentration -> 'icec.day.mean.YEAR.v2.nc'
-
-# from:
-# https://www.esrl.noaa.gov/psd/data/gridded/data.noaa.oisst.v2.highres.html
-# and place all into the same folder
-
-# Also, download the land mask file: 'lsmask.oisst.v2.nc' from the same directory 
-# and place it in the same folder as all the other NetCDF files
+# environmental data ----
+# SST, SST error, sea ice concentration and the land mask are taken directly from the
+# NOAA PSL data server while the algorithm runs (NOAA.OI.online = TRUE): no files have to
+# be downloaded, but an internet connection is needed. To use yearly files on your computer
+# instead, see the argument NOAA.OI.location.
 
 # run algorithm ----
-pr   <- prob_algorithm(trn                         = trn, 
-                      sensor                      = sen[sen$SST.remove==F,], 
-                      act                         = act, 
-                      tagging.date                = min(trn$tFirst), 
-                      retrieval.date              = max(trn$tSecond), 
-                      loess.quartile              = NULL, 
-                      tagging.location            = c(-36.816,-54.316), 
-                      particle.number             = 2000, 
+\dontrun{
+pr   <- prob_algorithm(trn                         = trn,
+                      sensor                      = sen[sen$SST.remove==FALSE,],
+                      act                         = act,
+                      tagging.date                = min(trn$tFirst),
+                      retrieval.date              = max(trn$tSecond),
+                      loess.quartile              = NULL,
+                      tagging.location            = c(-36.816,-54.316),
+                      particle.number             = 2000,
                       iteration.number            = 100,
                       sunrise.sd                  = tw,
                       sunset.sd                   = tw,
                       range.solar                 = c(-7,-1),
                       boundary.box                = c(-120,40,-90,0),
                       speed.dry                   = c(12,6,45),
-                      speed.wet                   = c(1,1.3,5), 
-                      sst.sd                      = 0.5,       
-                      max.sst.diff                = 3,          
-                      east.west.comp              = T,
-                      land.mask                   = T, 
-                      ice.conc.cutoff             = 1, 
+                      speed.wet                   = c(1,1.3,5),
+                      sst.sd                      = 0.5,
+                      max.sst.diff                = 3,
+                      east.west.comp              = TRUE,
+                      land.mask                   = TRUE,
+                      ice.conc.cutoff             = 1,
                       tol                         = 0.08,
                       wetdry.resolution           = 1,
-                      distance.method             = "ellipsoid"
-                      NOAA.OI.location            = "folder with environmental data and land mask")
+                      distance.method             = "ellipsoid",
+                      NOAA.OI.online              = TRUE)
 
 # plot lat, lon, SST vs time ----
 plot_timeline(pr, solar.angle = mean(pr[[2]]$median.solar.angle))
 
 # plot lon vs lat map ----
 plot_map(pr, legend.position = "topright")
+}
 }

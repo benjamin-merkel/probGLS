@@ -13,6 +13,14 @@ plot_timeline(pr, solar.angle = NULL, center.longitude = 0)
 
 \item{center.longitude}{around which longitude should the plot be centered? Only 0 and 180 implemented}
 }
+\value{
+The plot as ggplot object (invisibly). The plot is always drawn.
+}
 \description{
 plot timeline of algorithm output
+}
+\details{
+Latitude, longitude and (if tag temperature data was used) SST are plotted against time, one below the other.
+
+The blue line is the most probable track and the blue shapes show the range of all tracks: the darker shape contains half of all tracks (25 to 75 \% quantile), the lighter shape 90 \% of all tracks (5 to 95 \% quantile). The orange line shows the positions of the classical threshold method with one fixed solar angle. In the SST panel the blue line is the mean satellite SST at the positions of all tracks and the green line the temperature recorded by the tag. Grey bands mark the times without latitude estimates from light (equinox).
 }

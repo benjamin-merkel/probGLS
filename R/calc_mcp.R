@@ -4,14 +4,16 @@
 #' It does not calculate area and does not require a minimum number of points. It is independent of adehabitatHR and sp, but relies on sf.
 #' @param xy SF POINTS data.frame with one column denoting polygon ID.
 #' @param percent Percentage considered to determine MCP
-#' @param prob1 lower quantile considered
-#' @param prob2 upper quantile considered
+#' @return SF POLYGON data.frame with one polygon for each ID, in the coordinate reference system of \code{xy}
+#' @importFrom grDevices chull
+#' @importFrom stats quantile
 #' @export
 
 calc_mcp <- function (xy, percent = 100) {
   
   id      <- xy[[1]]
   id      <- factor(id)
+  xy.crs  <- st_crs(xy)
   xy      <- as.data.frame(st_coordinates(xy))
   r       <- split(xy, id)
   est.cdg <- function(xy) apply(xy, 2, mean)
@@ -34,7 +36,7 @@ calc_mcp <- function (xy, percent = 100) {
     xy.bord  <- xy.t[coords.t, ]
     xy.bord  <- rbind(xy.bord[nrow(xy.bord), ], xy.bord)
     while(nrow(xy.bord) < 4) xy.bord  <- rbind(xy.bord[nrow(xy.bord), ], xy.bord)
-    so       <- st_as_sf(xy.bord, coords = c("X", "Y"), crs = 4326)
+    so       <- st_as_sf(xy.bord, coords = c("X", "Y"), crs = xy.crs)
     so       <- st_combine(so)
     so       <- st_cast(so, "POLYGON")
     so       <- st_sf(so)

@@ -9,13 +9,28 @@ export(prob_algorithm)
 export(sst_deduction)
 export(trn_to_dataframe)
 export(twilight_error_estimation)
-import(GeoLight)
-import(SGAT)
+import(ggplot2)
 import(ncdf4)
-import(paletteer)
-import(rnaturalearth)
 import(sf)
-importFrom(paletteer,paletteer_d)
-importFrom(rnaturalearth,ne_countries)
-importFrom(sp,spDists)
+importFrom(grDevices,
+  chull,
+  colorRampPalette
+)
+importFrom(stats,
+  dlnorm,
+  dnorm,
+  loess,
+  median,
+  predict,
+  quantile,
+  residuals,
+  rlnorm,
+  weighted.mean
+)
 importFrom(stringr,str_split_fixed)
+importFrom(utils,
+  download.file,
+  read.table,
+  setTxtProgressBar,
+  txtProgressBar
+)

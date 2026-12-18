@@ -15,6 +15,9 @@
 #'sen           <- sst_deduction(datetime = BBA_sst$dtime, temp = BBA_sst$temp, temp.range = c(-2,30))
 #'
 #'summary(sen)
+#' @return A data.frame with one row for each day: date, SST (median of all temperature readings inside temp.range) and SST.remove (TRUE if the SST of this day is a spike: the difference to the day before multiplied by the difference to the day after is larger than 12)
+#' @import ggplot2
+#' @importFrom stats median
 #' @export
 
 
@@ -50,12 +53,26 @@ sst_deduction <- function(datetime, temp, temp.range = c(-2, 30), plot = T){
     output <- subset(temp,select=c(date, SST, SST.remove))
     
     if(plot){
-      opar <- par(mfrow=c(1,1),mar=c(3,4,1,1))
-      plot(data$dtime,data$temp,pch=19,
-           type="o",col=grey(0.8),ylab=expression(temperature ~degree~C),xlab="")
-      points(as.POSIXct(output$date),output$SST,pch=as.numeric(as.factor(output$SST.remove))+20,
-             type="o",bg=as.numeric(as.factor(output$SST.remove)))
-      par(opar)
+      readings <- data.frame(time = data$dtime, temp = data$temp, what = "Temperature readings")
+      daily    <- data.frame(time = as.POSIXct(output$date), temp = output$SST,
+                             what = ifelse(output$SST.remove, "Daily SST, marked for removal", "Daily SST (median)"))
+      shown    <- c("Temperature readings", "Daily SST (median)", "Daily SST, marked for removal")
+      colours  <- c(PLOT_INK[["axis"]], PLOT_COLOURS[["blue"]], PLOT_COLOURS[["orange"]])
+      shapes   <- c(16, 16, 4)
+      sizes    <- c(1.2, 2.4, 3)
+      names(colours) <- names(shapes) <- names(sizes) <- shown
+      
+      p <- ggplot(mapping = aes(x = .data$time, y = .data$temp)) +
+        geom_line (data = readings, colour = PLOT_INK[["axis"]], linewidth = 0.4, na.rm = TRUE) +
+        geom_line (data = daily, colour = PLOT_COLOURS[["blue"]], linewidth = 0.6, na.rm = TRUE) +
+        geom_point(data = rbind(readings, daily), aes(colour = .data$what, shape = .data$what, size = .data$what), stroke = 1.2, na.rm = TRUE) +
+        scale_colour_manual(values = colours, breaks = shown) +
+        scale_shape_manual (values = shapes,  breaks = shown) +
+        scale_size_manual  (values = sizes,   breaks = shown) +
+        labs(x = NULL, y = "Temperature (\u00b0C)", colour = NULL, shape = NULL, size = NULL) +
+        theme_probGLS()
+      
+      print(p)
     }
     
   }

@@ -13,7 +13,7 @@ load_NOAA_OISST_V2(FILE_NAME, LONS, LATS, DATE, extract.value = "sst")
 
 \item{LATS}{Point latitudes}
 
-\item{DATE}{date considered}
+\item{DATE}{date considered (one date for all points)}
 
 \item{extract.value}{which data to extract: "sst" - SST, "err" - SST error, "icec" - sea ice concentration}
 }
@@ -29,4 +29,7 @@ In addition to the temperature data files, also download a copy of the landmask 
 \description{
 This function extracts information from NOAA OISST V2 NetCDF files available at
 ftp://ftp.cdc.noaa.gov/Datasets/noaa.oisst.v2.highres/ directory
+}
+\details{
+Each point gets the value of the grid cell whose centre is closest to it, on the day in the file that is closest to \code{DATE}. All points are read from the file in one block, which is much faster than reading them one by one.
 }

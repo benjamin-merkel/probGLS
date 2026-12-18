@@ -10,10 +10,9 @@ calc_mcp(xy, percent = 100)
 \item{xy}{SF POINTS data.frame with one column denoting polygon ID.}
 
 \item{percent}{Percentage considered to determine MCP}
-
-\item{prob1}{lower quantile considered}
-
-\item{prob2}{upper quantile considered}
+}
+\value{
+SF POLYGON data.frame with one polygon for each ID, in the coordinate reference system of \code{xy}
 }
 \description{
 This function calculates minimum convex polygons (MCP). It is based on the mcp function from adehabitatHR.

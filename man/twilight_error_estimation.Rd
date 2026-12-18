@@ -13,6 +13,9 @@ twilight_error_estimation(shape = 2.49, scale = 0.94, delay = 0)
 
 \item{delay}{estimated delay of observed twilight event compared to true twilight event (in minutes)}
 }
+\value{
+A vector with the shape and scale parameters and three points of the error distribution (in minutes): the earliest possible error (x0) and the errors at which the probability has dropped to 50 \% (x0.5) and 10 \% (x0.1) of its maximum. The distribution is also plotted.
+}
 \description{
 This function is a visual aid to estimate the assumed error around a twilight event. The determined shape and scale parameters will be used as input for the prob_algorithm function. This function assumes that the error around a twilight event is log normal distributed.
 }

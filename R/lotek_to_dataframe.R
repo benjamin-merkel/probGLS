@@ -47,8 +47,8 @@ lotek_to_dataframe<-function(date, sunrise, sunset, TRLon, TRLat){
   
   times         <- data.frame(tFirst = data$sunrise2)
   times$tSecond <- data$sunset2
-  times$tFirst  <- twilight(tm = times$tFirst , lon = data$TRLon, lat = data$TRLat, rise = TRUE , zenith = 93.44, iters = 5) 
-  times$tSecond <- twilight(tm = times$tSecond, lon = data$TRLon, lat = data$TRLat, rise = FALSE, zenith = 93.44, iters = 5)
+  times$tFirst  <- twilight_time(time = times$tFirst , lon = data$TRLon, lat = data$TRLat, rise = TRUE , zenith = 93.44, iterations = 5) 
+  times$tSecond <- twilight_time(time = times$tSecond, lon = data$TRLon, lat = data$TRLat, rise = FALSE, zenith = 93.44, iterations = 5)
   
   tl                               <- nrow(times)
   data2                            <- rbind(times,times)

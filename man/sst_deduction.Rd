@@ -15,6 +15,9 @@ sst_deduction(datetime, temp, temp.range = c(-2, 30), plot = T)
 
 \item{plot}{Logical. Plot the results if TRUE}
 }
+\value{
+A data.frame with one row for each day: date, SST (median of all temperature readings inside temp.range) and SST.remove (TRUE if the SST of this day is a spike: the difference to the day before multiplied by the difference to the day after is larger than 12)
+}
 \description{
 SST deduction from logger temperature reading
 }

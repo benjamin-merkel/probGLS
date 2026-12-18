@@ -9,7 +9,10 @@ plot_map(pr, legend.position = "topleft")
 \arguments{
 \item{pr}{probGLS algorithm output}
 
-\item{legend.position}{position of colour legend. Options are "topleft", "topright", "bottomleft", and "bottomright"}
+\item{legend.position}{position of colour legend. Options are "topleft", "topright", "bottomleft", and "bottomright" (and "none" for a map without colour legend)}
+}
+\value{
+The plot as ggplot object (invisibly). The plot is always drawn.
 }
 \description{
 plot map of algorithm output
@@ -17,5 +20,7 @@ plot map of algorithm output
 \details{
 This function plots the most probable path constructed using prob_algorithm and associated uncertainty.
 
-The locations are colour coded by season. First and last location are connected by stippled lines to the capture location (assuming that it is also the recapture location). Dotted shapes denote 95% minimum convex polygon (MCP) of all estimated particles in the track. Increasing grey-scaled shapes illustrate 95, 75, 50 and 25% MCPs of all particles.
+The locations are colour coded by season with a circular colour scale (the colour legend shows the colour at the start of each month) and the first location of each month is labelled. Larger symbols are locations with a higher mean weight and locations without latitude estimates from light (equinox) are marked with a cross. First and last location are connected by dashed lines to the capture location (assuming that it is also the recapture location). Increasing grey-scaled shapes illustrate 95, 75, 50 and 25 \% minimum convex polygons (MCP) of all particles, the dotted line is the outline of the 95 \% MCPs.
+
+The map is drawn in an azimuthal equidistant projection centred on the track.
 }
