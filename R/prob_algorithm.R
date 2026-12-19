@@ -20,6 +20,7 @@
 #' @param boundary.box min lon, max lon, min lat and max lat of extrem boundary where you expect an animal to be
 #' @param east.west.comp if T apply biotrack east west movement compensation (Biotrack manual v11 page 31pp.)
 #' @param land.mask if T animal is only using ocean areas, if F animal is only using land areas, if NULL no land mask used. Particles outside these areas get a weight of 0 and cannot be chosen (output column weight_land). If F, SST is not used (tag temperature of an animal on land is not sea surface temperature)
+#' @param land.mask.source where the land mask comes from (only used if land.mask is not NULL): "online" = read from the NOAA PSL data server into memory, nothing is kept on the computer; "folder" = the file 'lsmask.oisst.nc' in NOAA.OI.location, which is downloaded from NOAA into this folder if it is not there yet; "package" = the copy of the NOAA land mask that comes with probGLS, no internet connection or folder needed (this copy is not updated when NOAA changes its data); "auto" (default) = "online" if NOAA.OI.online is TRUE, otherwise "folder"
 #' @param med.sea if T classifiy mediterranean sea as land (5 W to 40 E). With land.mask = T the animal can then not be located there; with land.mask = F it can. The same applies to the three arguments below
 #' @param black.sea if T classifiy black sea as land
 #' @param baltic.sea if T classifiy baltic sea as land
@@ -29,8 +30,8 @@
 #' @param act data.frame containing wet dry data (e.g. .act file from Biotrack loggers or .deg file from migrate tech loggers), NULL if no wetdry data is available (algorithm will assume that the logger was always dry)
 #' @param wetdry.resolution sampling rate of conductivity switch in sec (e.g. MK15 & MK3006 sample every 3 sec)
 #' @param backward run algorithm from end to start
-#' @param NOAA.OI.location directory location of NOAA OI V2 NCDF files as well as land mask file 'lsmask.oisst.nc' (downloadable from http://www.esrl.noaa.gov/psd/data/gridded/data.noaa.oisst.v2.highres.html)
-#' @param NOAA.OI.online if TRUE, SST, SST error, sea ice concentration and the land mask are taken directly from the NOAA PSL data server (https://psl.noaa.gov) while the algorithm runs, instead of from files in NOAA.OI.location: for each particle cloud only the area of its particles on its day is requested. Needs an internet connection; no files are kept on the computer. Each particle cloud takes three requests to the server, so long tracks run considerably slower than with local files
+#' @param NOAA.OI.location directory location of NOAA OI V2 NCDF files (downloadable from http://www.esrl.noaa.gov/psd/data/gridded/data.noaa.oisst.v2.highres.html). With land.mask.source = "folder" the land mask file 'lsmask.oisst.nc' is also looked for (and saved) here
+#' @param NOAA.OI.online if TRUE, SST, SST error and sea ice concentration (and with land.mask.source = "auto" also the land mask) are taken directly from the NOAA PSL data server (https://psl.noaa.gov) while the algorithm runs, instead of from files in NOAA.OI.location: for each particle cloud only the area of its particles on its day is requested. Needs an internet connection; no files are kept on the computer. Each particle cloud takes three requests to the server, so long tracks run considerably slower than with local files
 #' @return A list with: [1] all positions, [2] geographic median positions, [3] all possible particles, [4] input parameters (the settings chosen for this run), [5] model run time. List items 1 to 3 are returned as sf objects (POINT geometry, WGS84 longitude and latitude).
 #' @details Many weighting parameters can be used. Some others (which are not yet implemented) are: surface air temperature, air pressure, water salinity, and topography/ bathymetry.
 #' @details The algorithm works in these steps (each one is a separate internal function, see R/prob_algorithm_steps.R):
@@ -147,6 +148,7 @@ prob_algorithm <- function(
     wetdry.resolution           = 1,
     east.west.comp              = TRUE,
     land.mask                   = TRUE,
+    land.mask.source            = "auto",
     med.sea                     = TRUE,
     black.sea                   = TRUE,
     baltic.sea                  = TRUE,
@@ -158,6 +160,10 @@ prob_algorithm <- function(
 
   start.time      <- Sys.time()
   distance.method <- match.arg(distance.method, c("ellipsoid", "spherical"))
+
+  # where the land mask comes from: "auto" = from the same place as the other NOAA data
+  land.mask.source <- match.arg(land.mask.source, c("auto", "online", "folder", "package"))
+  if(land.mask.source == "auto") land.mask.source <- if(NOAA.OI.online) "online" else "folder"
 
   # an animal on land: there is no sea surface temperature to compare the tag temperature with
   if(isFALSE(land.mask) & !is.null(sensor)){
@@ -179,20 +185,15 @@ prob_algorithm <- function(
                    wetdry.resolution = wetdry.resolution, NOAA.OI.location = NOAA.OI.location,
                    backward          = backward,          sensor.data      = !is.null(sensor),
                    land.mask         = land.mask,         tol              = tol,
-                   distance.method   = distance.method,   NOAA.OI.online   = NOAA.OI.online)
+                   distance.method   = distance.method,   NOAA.OI.online   = NOAA.OI.online,
+                   land.mask.source  = land.mask.source)
   model.input <- data.frame(parameter = names(settings),
                             chosen    = unname(sapply(settings, paste, collapse = " ")))
 
-  # # find the land mask file (downloaded if missing) ----
-  # # (with NOAA.OI.online the land mask is read from the NOAA server into memory)
-  # if(is.null(land.mask))   landmask.file <- NULL
-  # else if(NOAA.OI.online)  landmask.file <- load_landmask_online()
-  # else                     landmask.file <- find_landmask_file(NOAA.OI.location)
+  # get the land mask from the chosen source ----
+  # NULL (no land mask used), a file name, or the land mask in memory ("online")
+  landmask.file <- get_land_mask(land.mask, land.mask.source, NOAA.OI.location)
 
-  # land mask: the NOAA OISST V2 land mask that comes with probGLS (inst/extdata) ----
-  if(is.null(land.mask)) landmask.file <- NULL
-  else                   landmask.file <- system.file("data", "lsmask.oisst.nc", package = "probGLS", mustWork = TRUE)
-  
   # tagging and retrieval as seconds since 1970-01-01 UTC ----
   tagging.time   <- as.numeric(as.POSIXct(tagging.date,   tz = "UTC"))
   retrieval.time <- as.numeric(as.POSIXct(retrieval.date, tz = "UTC"))

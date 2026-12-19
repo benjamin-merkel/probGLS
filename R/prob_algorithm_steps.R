@@ -2,7 +2,7 @@
 #
 #   step 1  prepare_twilights()   select and correct the twilight pairs
 #   step 2  simulate_particles()  cloud of possible locations for each twilight pair
-#   step 3  add_land_mask()       classify particles as on land or at sea
+#   step 3  add_land_mask()       classify particles as on land or at sea (land mask from get_land_mask())
 #   step 4  build_tracks()        build tracks by picking one particle from each cloud
 #   step 5  summarise_tracks()    geographic median of the picked particles
 #
@@ -253,7 +253,44 @@ add_land_mask <- function(particles, land.mask, landmask.file, particle.number,
 }
 
 
-#' Internal function to find the NOAA OISST V2 land mask file
+#' Internal function to get the NOAA OISST V2 land mask from the chosen source
+#'
+#' The land mask can come from four places:
+#' \enumerate{
+#'   \item it is not needed (\code{land.mask = NULL})
+#'   \item "online":  it is read from the NOAA server into memory, as the other NOAA data with \code{NOAA.OI.online}
+#'   \item "folder":  it is a file in the folder with the NOAA data, downloaded from NOAA if it is not there yet
+#'   \item "package": it is the file that comes with probGLS
+#' }
+#' @param land.mask,NOAA.OI.location as given to prob_algorithm
+#' @param land.mask.source "online", "folder" or "package"
+#' @return NULL (no land mask), the land mask file name with path, or the land mask in memory ("online");
+#'   \code{add_land_mask} takes all three
+#' @noRd
+
+
+get_land_mask <- function(land.mask, land.mask.source, NOAA.OI.location){
+
+  # 1. no land mask used
+  if(is.null(land.mask)) return(NULL)
+
+  # 4. the file that comes with probGLS
+  if(land.mask.source == "package"){
+    message("land mask: the file that comes with probGLS is used (it is not updated when NOAA changes its data)")
+    return(find_packaged_landmask())
+  }
+
+  # 2. and 3. need the NOAA server or the folder: if they fail, say what can be done instead
+  tryCatch({
+    if(land.mask.source == "online") load_landmask_online()                  # 2. read into memory
+    else                             find_landmask_file(NOAA.OI.location)    # 3. file in the folder
+  }, error = function(e){
+    stop(conditionMessage(e), "\nThe land mask that comes with probGLS can be used instead: land.mask.source = \"package\"", call. = FALSE)
+  })
+}
+
+
+#' Internal function to find the NOAA OISST V2 land mask file in the folder with the NOAA data
 #'
 #' Looks for 'lsmask.oisst.nc' (or the older name 'lsmask.oisst.v2.nc') in the
 #' folder with the environmental data and its subfolders. If there is none the
@@ -268,15 +305,35 @@ find_landmask_file <- function(NOAA.OI.location){
   found <- list.files(path = NOAA.OI.location, pattern = "lsmask\\.oisst(\\.v2)?\\.nc", recursive = TRUE, full.names = TRUE)
   if(length(found) > 0) return(found[1])
 
+  if(!dir.exists(NOAA.OI.location)) stop("the folder NOAA.OI.location does not exist: ", NOAA.OI.location, call. = FALSE)
+
   landmask.file <- file.path(NOAA.OI.location, "lsmask.oisst.nc")
   cat('\r', 'no land mask file found - file will be downloaded from noaa.gov')
-  download.file('https://downloads.psl.noaa.gov/Datasets/noaa.oisst.v2.highres/lsmask.oisst.nc', landmask.file, mode = "wb")
+  # a failed download must not leave a broken file behind: it would be found in the next run
+  tryCatch(download_with_retry(paste0(NOAA_FILE_SERVER, "lsmask.oisst.nc"), landmask.file),
+           error = function(e){ unlink(landmask.file); stop(e) })
 
   return(landmask.file)
 }
 
 
-# step 4 -------------------------------------------------------------------------
+#' Internal function to find the NOAA OISST V2 land mask file that comes with probGLS
+#'
+#' @return land mask file name with path
+#' @noRd
+
+
+find_packaged_landmask <- function(){
+
+  # the file is in the folder 'data' of the package ('extdata' is also looked at)
+  for(folder in c("data", "extdata")){
+    landmask.file <- system.file(folder, "lsmask.oisst.nc", package = "probGLS")
+    if(landmask.file != "") return(landmask.file)
+  }
+  stop("the land mask file 'lsmask.oisst.nc' was not found in the installed probGLS package. ",
+       "Use land.mask.source = \"online\" or \"folder\" instead", call. = FALSE)
+}
+
 
 #' Internal function to build tracks through the particle clouds
 #'
